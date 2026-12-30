@@ -1,29 +1,61 @@
 name: Build APK From Zip
+
 on:
   push:
     paths: ["**.zip"]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Zip dhundo aur kholo
         run: |
-          ZIP=$(ls -t *.zip | head -1)
+          set -euo pipefail
+          ZIP=$(find . -maxdepth 1 -type f -name '*.zip' -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)
+          if [ -z "$ZIP" ]; then
+            echo "::error::No ZIP archive found"
+            exit 1
+          fi
           echo "Mila zip: $ZIP"
           mkdir -p project
-          unzip -o "$ZIP" -d project
-          if [ ! -f project/settings.gradle ]; then
-            INNER=$(find project -maxdepth 2 -name settings.gradle | head -1 | xargs dirname)
-            cp -r "$INNER"/. project/
+          unzip -oq "$ZIP" -d project
+
+          PROJECT_ROOT=$(find project -type f -name settings.gradle -printf '%h\n' | head -1)
+          if [ -z "$PROJECT_ROOT" ]; then
+            echo "::error::settings.gradle not found in $ZIP"
+            exit 1
           fi
+          if [ "$PROJECT_ROOT" != "project" ]; then
+            cp -a "$PROJECT_ROOT"/. project/
+          fi
+          test -f project/settings.gradle
+          test -f project/app/build.gradle
+
       - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: '17'}
-      - uses: gradle/actions/setup-gradle@v3
-        with: {gradle-version: '8.7'}
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Android SDK packages
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Gradle setup
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
       - name: APK banao
         working-directory: project
-        run: gradle assembleDebug
+        run: gradle --no-daemon assembleDebug
+
       - uses: actions/upload-artifact@v4
-        with: {name: AageJamHai-APK, path: project/app/build/outputs/apk/debug/app-debug.apk}
+        with:
+          name: AageJamHai-APK
+          path: project/app/build/outputs/apk/debug/app-debug.apk
