@@ -1,1 +1,29 @@
-
+name: Build APK From Zip
+on:
+  push:
+    paths: ["**.zip"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zip dhundo aur kholo
+        run: |
+          ZIP=$(ls -t *.zip | head -1)
+          echo "Mila zip: $ZIP"
+          mkdir -p project
+          unzip -o "$ZIP" -d project
+          if [ ! -f project/settings.gradle ]; then
+            INNER=$(find project -maxdepth 2 -name settings.gradle | head -1 | xargs dirname)
+            cp -r "$INNER"/. project/
+          fi
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v3
+        with: {gradle-version: '8.7'}
+      - name: APK banao
+        working-directory: project
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: {name: AageJamHai-APK, path: project/app/build/outputs/apk/debug/app-debug.apk}
